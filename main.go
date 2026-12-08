@@ -15,6 +15,7 @@ import (
 	"os"
 	"smartfridge/database"
 	"smartfridge/llm"
+	"smartfridge/ratelimiter"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ import (
 	"github.com/robfig/cron/v3"
 	"github.com/spf13/cobra"
 	"github.com/zeebo/xxh3"
+	"golang.org/x/time/rate"
 )
 
 const defaultPort = "8000"
@@ -1454,31 +1456,35 @@ func runServer() {
 		log.Fatal(err)
 	}
 
-	http.Handle("/api/create_user", createUserHandler(userRepository))
-	http.Handle("/api/login", loginHandler(userRepository))
-	http.Handle("/api/me", meHandler(userRepository, sessionManager))
-	http.Handle("/api/get_products", getProductsHandler(productRepository))
-	http.Handle("/api/create_product", createProductHandler(productRepository))
-	http.Handle("/api/delete_product", deleteProductHandler(productRepository))
-	http.Handle("/api/update_product", updateProductHandler(productRepository))
-	http.Handle("/api/create_product_barcode", createProductByBarcodeHandler(productRepository, rdb))
-	http.Handle("/api/create_key", createApiKeyHandler(apiRepository))
-	http.Handle("/api/get_products_with_key", getProductsWithKeyHandler(productRepository, apiRepository))
-	http.Handle("/api/generate_recipe", generateRecipeHandler(productRepository, userRepository, recipeRepository, client, rdb))
-	http.Handle("/api/generate_fresh_recipe", generateFreshRecipeHandler(productRepository, userRepository, recipeRepository, client, rdb))
-	http.Handle("/api/update_diet", updateDietHandler(userRepository))
-	http.Handle("/api/update_password", updatePasswordHandler(userRepository))
-	http.Handle("/api/get_recipes", getRecipesHandler(recipeRepository))
-	http.Handle("/api/delete_user", deleteUserHandler(userRepository, recipeRepository, productRepository, apiRepository))
-	http.Handle("/api/get_users", getUsersHandler(userRepository))
-	http.Handle("/api/insert_notification_provider", insertNotificationProviderHandler(notificationRepository))
-	http.Handle("/api/send_test_notification", sendTestNotificationHandler(notificationRepository))
-	http.Handle("/api/logout", logOutHandler())
-	http.Handle("/api/toggle_favorite", toggleFavoriteHandler(recipeRepository))
-	http.Handle("/api/delete_recipe", deleteRecipeHandler(recipeRepository))
-	http.Handle("/api/delete_own_user", deleteOwnUserHandler(userRepository, recipeRepository, productRepository, apiRepository))
+	mux := http.NewServeMux()
 
-	http.Handle("/", http.FileServer(spaFileSystem{http.FS(frontendFS)}))
+	strictLimiter := ratelimiter.NewIPRateLimiter(rate.Every(time.Minute/5), 2)
+
+	mux.Handle("/api/create_user", strictLimiter.Middleware(createUserHandler(userRepository)))
+	mux.Handle("/api/login", strictLimiter.Middleware(loginHandler(userRepository)))
+	mux.Handle("/api/me", meHandler(userRepository, sessionManager))
+	mux.Handle("/api/get_products", getProductsHandler(productRepository))
+	mux.Handle("/api/create_product", createProductHandler(productRepository))
+	mux.Handle("/api/delete_product", deleteProductHandler(productRepository))
+	mux.Handle("/api/update_product", updateProductHandler(productRepository))
+	mux.Handle("/api/create_product_barcode", createProductByBarcodeHandler(productRepository, rdb))
+	mux.Handle("/api/create_key", createApiKeyHandler(apiRepository))
+	mux.Handle("/api/get_products_with_key", getProductsWithKeyHandler(productRepository, apiRepository))
+	mux.Handle("/api/generate_recipe", strictLimiter.Middleware(generateRecipeHandler(productRepository, userRepository, recipeRepository, client, rdb)))
+	mux.Handle("/api/generate_fresh_recipe", strictLimiter.Middleware(generateFreshRecipeHandler(productRepository, userRepository, recipeRepository, client, rdb)))
+	mux.Handle("/api/update_diet", updateDietHandler(userRepository))
+	mux.Handle("/api/update_password", updatePasswordHandler(userRepository))
+	mux.Handle("/api/get_recipes", getRecipesHandler(recipeRepository))
+	mux.Handle("/api/delete_user", deleteUserHandler(userRepository, recipeRepository, productRepository, apiRepository))
+	mux.Handle("/api/get_users", getUsersHandler(userRepository))
+	mux.Handle("/api/insert_notification_provider", insertNotificationProviderHandler(notificationRepository))
+	mux.Handle("/api/send_test_notification", sendTestNotificationHandler(notificationRepository))
+	mux.Handle("/api/logout", logOutHandler())
+	mux.Handle("/api/toggle_favorite", toggleFavoriteHandler(recipeRepository))
+	mux.Handle("/api/delete_recipe", deleteRecipeHandler(recipeRepository))
+	mux.Handle("/api/delete_own_user", deleteOwnUserHandler(userRepository, recipeRepository, productRepository, apiRepository))
+
+	mux.Handle("/", http.FileServer(spaFileSystem{http.FS(frontendFS)}))
 
 	port := os.Getenv("PORT")
 
@@ -1490,7 +1496,7 @@ func runServer() {
 
 	srv := &http.Server{
 		Addr:         ":" + port,
-		Handler:      sessionManager.LoadAndSave(http.DefaultServeMux),
+		Handler:      sessionManager.LoadAndSave(mux),
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 120 * time.Second,
 		IdleTimeout:  60 * time.Second,
