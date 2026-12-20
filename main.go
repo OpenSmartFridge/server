@@ -252,9 +252,7 @@ func initNotificationCronjob(productRepository *database.ProductRepository, noti
 
 	c := cron.New(cron.WithLocation(loc), cron.WithSeconds())
 
-	crons := strings.Split(os.Getenv("NOTIFICATION_CRON"), ";")
-
-	for _, crontime := range crons {
+	for crontime := range strings.SplitSeq(os.Getenv("NOTIFICATION_CRON"), ";") {
 		_, err := c.AddFunc(crontime, func() {
 			err := checkForProductExpire(productRepository, notificationRepository)
 			if err != nil {
@@ -1478,7 +1476,7 @@ func runServer() {
 	mux.Handle("/api/delete_user", deleteUserHandler(userRepository, recipeRepository, productRepository, apiRepository))
 	mux.Handle("/api/get_users", getUsersHandler(userRepository))
 	mux.Handle("/api/insert_notification_provider", insertNotificationProviderHandler(notificationRepository))
-	mux.Handle("/api/send_test_notification", sendTestNotificationHandler(notificationRepository))
+	mux.Handle("/api/send_test_notification", strictLimiter.Middleware(sendTestNotificationHandler(notificationRepository)))
 	mux.Handle("/api/logout", logOutHandler())
 	mux.Handle("/api/toggle_favorite", toggleFavoriteHandler(recipeRepository))
 	mux.Handle("/api/delete_recipe", deleteRecipeHandler(recipeRepository))

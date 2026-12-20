@@ -5,7 +5,7 @@
 **OpenSmartFridge** ist ein selbst gehosteter Server zur Verwaltung von Lebensmitteln im Kühlschrank — mit moderner Weboberfläche, Ablaufdatum-Erkennung, Barcode-Unterstützung und KI-gestützter Rezeptgenerierung.
 
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-yellow.svg)](LICENSE)
-[![Go](https://img.shields.io/badge/Go-1.26%2B-00ADD8.svg?logo=go&logoColor=white)](https://go.dev/)
+[![Go](https://img.shields.io/badge/Go-1.27.5%2B-00ADD8.svg?logo=go&logoColor=white)](https://go.dev/)
 [![React](https://img.shields.io/badge/React-19-61DAFB.svg?logo=react&logoColor=white)](https://react.dev/)
 [![Docker Hub](https://img.shields.io/badge/Docker%20Hub-opensmartfridge%2Fserver-2496ED.svg?logo=docker&logoColor=white)](https://hub.docker.com/r/opensmartfridge/server)
 [![Dokumentation](https://img.shields.io/badge/Dokumentation-opensmartfridge.de-4C1.svg)](https://opensmartfridge.de)
@@ -175,7 +175,7 @@ CUSTOM_KEY=dein-api-key
 
 ### Voraussetzungen
 
-- Go 1.26 oder neuer
+- Go 1.27.5 oder neuer
 - Node.js 24 oder neuer
 - PostgreSQL
 - KeyDB oder Redis

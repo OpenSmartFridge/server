@@ -8,7 +8,7 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-FROM golang:1.26-alpine AS backend-builder
+FROM golang:1.27.5-alpine AS backend-builder
 
 WORKDIR /src
 
@@ -18,6 +18,7 @@ RUN go mod download
 COPY main.go ./
 COPY database/ ./database/
 COPY llm/ ./llm/
+COPY ratelimiter/ ./ratelimiter/
 COPY --from=frontend-builder /src/frontend/dist ./frontend/dist
 
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /smartfridge .
