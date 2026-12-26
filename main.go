@@ -26,6 +26,7 @@ import (
 	"github.com/alexedwards/scs/v2"
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
+	"github.com/pressly/goose/v3"
 	"github.com/redis/go-redis/v9"
 	"github.com/robfig/cron/v3"
 	"github.com/spf13/cobra"
@@ -37,6 +38,9 @@ const defaultPort = "8000"
 
 //go:embed frontend/dist
 var smartfridgeApp embed.FS
+
+//go:embed migrations/*.sql
+var embedMigrations embed.FS
 
 var ctx = context.Background()
 
@@ -101,6 +105,16 @@ type ApiResponse struct {
 	Product struct {
 		ProductName string `json:"product_name"`
 	} `json:"product"`
+}
+
+func runMigrations(db *sql.DB) error {
+	goose.SetBaseFS(embedMigrations)
+
+	if err := goose.SetDialect("postgres"); err != nil {
+		return err
+	}
+
+	return goose.Up(db, "migrations")
 }
 
 func GetOutboundIP() net.IP {
@@ -1377,6 +1391,11 @@ func runServer() {
 		log.Fatal("Error connecting to database")
 	}
 
+	err = runMigrations(dbConnection)
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	sessionManager = scs.New()
 	sessionManager.Store = postgresstore.New(dbConnection)
 	sessionManager.Lifetime = 720 * time.Hour
@@ -1394,13 +1413,7 @@ func runServer() {
 	dbConnection.SetMaxOpenConns(25)
 	dbConnection.SetMaxIdleConns(10)
 	dbConnection.SetConnMaxLifetime(5 * time.Minute)
-
-	defer func(dbConnection *sql.DB) {
-		err := dbConnection.Close()
-		if err != nil {
-			log.Printf("Error closing db connection: %s\n", err)
-		}
-	}(dbConnection)
+	defer dbConnection.Close()
 
 	userRepository := &database.UserRepository{Db: dbConnection}
 	err = userRepository.CreateTable()

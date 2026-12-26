@@ -19,6 +19,7 @@ COPY main.go ./
 COPY database/ ./database/
 COPY llm/ ./llm/
 COPY ratelimiter/ ./ratelimiter/
+COPY migrations/ ./migrations
 COPY --from=frontend-builder /src/frontend/dist ./frontend/dist
 
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /smartfridge .
