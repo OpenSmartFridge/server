@@ -195,9 +195,9 @@ The response must have exactly this structure:
 	}
 
 	builder.WriteString("\nAvailable products:\n")
-	for _, product := range products {
+	for pi := range products {
 		builder.WriteString("- ")
-		builder.WriteString(product.Name)
+		builder.WriteString(products[pi].Name)
 		builder.WriteString("\n")
 	}
 
@@ -289,21 +289,21 @@ func checkForProductExpire(productRepository *database.ProductRepository, notifi
 		return err
 	}
 
-	for _, user := range users {
-		products, err := productRepository.CheckForProductExpire(user)
+	for ui := range users {
+		products, err := productRepository.CheckForProductExpire(users[ui])
 		if err != nil {
 			return err
 		}
 
-		for _, product := range products {
+		for pi := range products {
 
 			notification := &database.Notification{
 				Title:    "Produkte laufen in maximal einer Woche ab!",
-				Message:  fmt.Sprintf("Das Produkt %s läuft ab", product),
+				Message:  fmt.Sprintf("Das Produkt %s läuft ab", products[pi]),
 				Priority: 8,
 			}
 
-			err = notificationRepository.SendNotification(user, *notification)
+			err = notificationRepository.SendNotification(users[ui], *notification)
 			if err != nil {
 				return err
 			}
@@ -318,15 +318,15 @@ func DeleteOldRecipes(recipeRepository *database.RecipeRepository, userRepositor
 	if err != nil {
 		return err
 	}
-	for _, user := range users {
-		recipes, err := recipeRepository.GetRecipes(user.Id)
+	for ui := range users {
+		recipes, err := recipeRepository.GetRecipes(users[ui].Id)
 		if err != nil {
 			return err
 		}
 
-		for _, recipe := range recipes {
-			if !recipe.IsFavorite && isOlderThanOneWeek(recipe.CreatedAt) {
-				err := recipeRepository.DeleteRecipe(recipe.Id, user.Id)
+		for ri := range recipes {
+			if !recipes[ri].IsFavorite && isOlderThanOneWeek(recipes[ri].CreatedAt) {
+				err := recipeRepository.DeleteRecipe(recipes[ri].Id, users[ui].Id)
 				if err != nil {
 					return err
 				}
@@ -347,7 +347,7 @@ func ScheduleRecipeDeletion(recipeRepository *database.RecipeRepository, userRep
 
 	c := cron.New(cron.WithLocation(loc))
 
-	_, err := c.AddFunc("42 15 * * *", func() {
+	_, err := c.AddFunc("0 1 * * *", func() {
 		if err := DeleteOldRecipes(recipeRepository, userRepository); err != nil {
 			log.Printf("Error while deleting old recipes: %v", err)
 		}
