@@ -313,6 +313,54 @@ func checkForProductExpire(productRepository *database.ProductRepository, notifi
 	return nil
 }
 
+func DeleteOldRecipes(recipeRepository *database.RecipeRepository, userRepository *database.UserRepository) error {
+	users, err := userRepository.GetUsers()
+	if err != nil {
+		return err
+	}
+	for _, user := range users {
+		recipes, err := recipeRepository.GetRecipes(user.Id)
+		if err != nil {
+			return err
+		}
+
+		for _, recipe := range recipes {
+			if !recipe.IsFavorite && isOlderThanOneWeek(recipe.CreatedAt) {
+				err := recipeRepository.DeleteRecipe(recipe.Id, user.Id)
+				if err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
+func isOlderThanOneWeek(t time.Time) bool {
+	const week = 7 * 24 * time.Hour
+	return time.Since(t) >= week
+}
+
+func ScheduleRecipeDeletion(recipeRepository *database.RecipeRepository, userRepository *database.UserRepository) error {
+	loc, _ := time.LoadLocation(os.Getenv("TIMEZONE"))
+
+	c := cron.New(cron.WithLocation(loc))
+
+	_, err := c.AddFunc("42 15 * * *", func() {
+		if err := DeleteOldRecipes(recipeRepository, userRepository); err != nil {
+			log.Printf("Error while deleting old recipes: %v", err)
+		}
+	})
+	if err != nil {
+		return err
+	}
+
+	c.Start()
+
+	return nil
+}
+
 func createUserHandler(userRepository *database.UserRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" {
@@ -769,6 +817,7 @@ func generateRecipeHandler(productRepository *database.ProductRepository, userRe
 		products, err := productRepository.GetProducts(id)
 		if err != nil {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			log.Println(err)
 			return
 		}
 
@@ -779,6 +828,7 @@ func generateRecipeHandler(productRepository *database.ProductRepository, userRe
 		productBytes, err := json.Marshal(products)
 		if err != nil {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			log.Println(err)
 			return
 		}
 
@@ -791,12 +841,14 @@ func generateRecipeHandler(productRepository *database.ProductRepository, userRe
 			err = json.Unmarshal(cached, &recipe)
 			if err != nil {
 				http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+				log.Println(err)
 				return
 			}
 
 			err = recipeRepository.CreateRecipe(recipe, id)
 			if err != nil {
 				http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+				log.Println(err)
 				return
 			}
 
@@ -805,12 +857,14 @@ func generateRecipeHandler(productRepository *database.ProductRepository, userRe
 			return
 		} else if !errors.Is(err, redis.Nil) {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			log.Println(err)
 			return
 		}
 
 		user, err := userRepository.GetUser(id)
 		if err != nil {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			log.Println(err)
 			return
 		}
 
@@ -821,6 +875,7 @@ func generateRecipeHandler(productRepository *database.ProductRepository, userRe
 		response, err := client.Complete(r.Context(), prompt)
 		if err != nil {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			log.Println(err)
 			return
 		}
 
@@ -829,29 +884,34 @@ func generateRecipeHandler(productRepository *database.ProductRepository, userRe
 		err = json.Unmarshal([]byte(response), &recipe)
 		if err != nil {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			log.Println(err)
 			return
 		}
 
 		if recipe.Name == "0" {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			log.Println(err)
 			return
 		}
 
 		err = recipeRepository.CreateRecipe(recipe, id)
 		if err != nil {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			log.Println(err)
 			return
 		}
 
 		redisData, err := json.Marshal(recipe)
 		if err != nil {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			log.Println(err)
 			return
 		}
 
 		err = rdb.Set(r.Context(), hashKey, redisData, 0).Err()
 		if err != nil {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			log.Println(err)
 			return
 		}
 
@@ -1463,6 +1523,11 @@ func runServer() {
 	log.Println(pong)
 
 	err = initNotificationCronjob(productRepository, notificationRepository)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	err = ScheduleRecipeDeletion(recipeRepository, userRepository)
 	if err != nil {
 		log.Fatal(err)
 	}
