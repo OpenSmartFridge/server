@@ -1532,6 +1532,12 @@ func runServer() {
 		log.Fatal(err)
 	}
 
+	bringSvc := &BringService{
+		Repo:      recipeRepository,
+		SecretKey: []byte(os.Getenv("BRING_SECRET")),
+		BaseURL:   os.Getenv("BASE_URL"),
+	}
+
 	mux := http.NewServeMux()
 
 	strictLimiter := ratelimiter.NewIPRateLimiter(rate.Every(time.Minute/5), 2)
@@ -1559,6 +1565,8 @@ func runServer() {
 	mux.Handle("/api/toggle_favorite", toggleFavoriteHandler(recipeRepository))
 	mux.Handle("/api/delete_recipe", deleteRecipeHandler(recipeRepository))
 	mux.Handle("/api/delete_own_user", deleteOwnUserHandler(userRepository, recipeRepository, productRepository, apiRepository))
+	mux.HandleFunc("/public/bring/recipe", bringSvc.PublicRecipeHTMLHandler)
+	mux.HandleFunc("/api/recipes/{id}/bring-url", bringSvc.GetBringShareURLHandler)
 
 	mux.Handle("/", http.FileServer(spaFileSystem{http.FS(frontendFS)}))
 

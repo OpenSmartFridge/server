@@ -125,3 +125,38 @@ func (r *RecipeRepository) ToggleFavorite(id int, user_id int) error {
 	_, err := r.Db.Exec(`UPDATE recipes SET is_favourite = NOT is_favourite WHERE id = $1 AND user_id = $2`, id, user_id)
 	return err
 }
+
+func (r *RecipeRepository) GetRecipeById(id int) (*Recipe, error) {
+	var recipe Recipe
+	var i []byte
+	var s []byte
+
+	err := r.Db.QueryRow(
+		`SELECT id, user_id, name, description, ingredients, steps, servings, created_at, is_favourite, position
+		 FROM recipes WHERE id = $1`,
+		id,
+	).Scan(
+		&recipe.Id,
+		&recipe.UserId,
+		&recipe.Name,
+		&recipe.Description,
+		&i,
+		&s,
+		&recipe.Servings,
+		&recipe.CreatedAt,
+		&recipe.IsFavorite,
+		&recipe.Position,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := json.Unmarshal(i, &recipe.Ingredients); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(s, &recipe.Steps); err != nil {
+		return nil, err
+	}
+
+	return &recipe, nil
+}
