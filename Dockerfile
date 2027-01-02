@@ -16,6 +16,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY main.go ./
+COPY bring.go ./
 COPY database/ ./database/
 COPY llm/ ./llm/
 COPY ratelimiter/ ./ratelimiter/
